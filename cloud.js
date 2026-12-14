@@ -3,101 +3,8 @@
 
   const SUPABASE_URL = 'https://rkjoojknzstuekvtwyvd.supabase.co';
   const SUPABASE_PUBLISHABLE_KEY = 'sb_' + 'publishable_' + 'ox6yl9PKR7jt' + '-j-HMu3U1g_' + 'ssa6Siwt';
-  const authStorage = (() => {
-    const DB_NAME = 'qualyhouse-auth';
-    const STORE_NAME = 'session-store';
-
-    function openDb() {
-      return new Promise((resolve, reject) => {
-        const request = indexedDB.open(DB_NAME, 1);
-        request.onupgradeneeded = () => {
-          const db = request.result;
-          if (!db.objectStoreNames.contains(STORE_NAME)) {
-            db.createObjectStore(STORE_NAME);
-          }
-        };
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error);
-      });
-    }
-
-    async function idbGet(key) {
-      const db = await openDb();
-      return new Promise((resolve, reject) => {
-        const tx = db.transaction(STORE_NAME, 'readonly');
-        const req = tx.objectStore(STORE_NAME).get(key);
-        req.onsuccess = () => resolve(req.result ?? null);
-        req.onerror = () => reject(req.error);
-      });
-    }
-
-    async function idbSet(key, value) {
-      const db = await openDb();
-      return new Promise((resolve, reject) => {
-        const tx = db.transaction(STORE_NAME, 'readwrite');
-        tx.objectStore(STORE_NAME).put(value, key);
-        tx.oncomplete = () => resolve();
-        tx.onerror = () => reject(tx.error);
-      });
-    }
-
-    async function idbRemove(key) {
-      const db = await openDb();
-      return new Promise((resolve, reject) => {
-        const tx = db.transaction(STORE_NAME, 'readwrite');
-        tx.objectStore(STORE_NAME).delete(key);
-        tx.oncomplete = () => resolve();
-        tx.onerror = () => reject(tx.error);
-      });
-    }
-
-    return {
-      async getItem(key) {
-        try {
-          const value = await idbGet(key);
-          if (value != null) return value;
-        } catch (err) {
-          console.warn('IndexedDB indisponível; usando armazenamento local.', err);
-        }
-
-        try {
-          const legacy = localStorage.getItem(key);
-          if (legacy != null) {
-            try { await idbSet(key, legacy); } catch (_) {}
-          }
-          return legacy;
-        } catch (_) {
-          return null;
-        }
-      },
-
-      async setItem(key, value) {
-        let saved = false;
-        try {
-          await idbSet(key, value);
-          saved = true;
-        } catch (err) {
-          console.warn('Falha ao salvar sessão no IndexedDB.', err);
-        }
-
-        try {
-          localStorage.setItem(key, value);
-          saved = true;
-        } catch (_) {}
-
-        if (!saved) throw new Error('Não foi possível salvar a sessão neste aparelho.');
-      },
-
-      async removeItem(key) {
-        try { await idbRemove(key); } catch (_) {}
-        try { localStorage.removeItem(key); } catch (_) {}
-      }
-    };
-  })();
-
   const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
     auth: {
-      storage: authStorage,
       persistSession: true,
       autoRefreshToken: true,
       detectSessionInUrl: true
@@ -169,7 +76,7 @@
 
         <form id="qh-login-form">
           <input id="qh-email" type="hidden" value="brunapupo@hotmail.com">
-          <button id="qh-login-btn" class="btn secondary" type="submit">Receber link de acesso por e-mail</button>
+          <button id="qh-login-btn" class="btn secondary" type="submit">Entrar sem senha por e-mail</button>
         </form>
         <div id="qh-auth-msg" class="qh-auth-msg"></div>
       </div>
@@ -581,32 +488,10 @@
     showLoading();
     authInitializing = true;
 
-    // Dá tempo para o Safari/PWA restaurar o armazenamento local antes de decidir que não há sessão.
+    // Dá um pequeno tempo para o Safari/PWA restaurar a sessão salva.
     await wait(300);
 
-    let { data: sessionData, error: sessionError } = await sb.auth.getSession();
-    if (sessionError) console.error(sessionError);
-
-    if (sessionData?.session?.user) {
-      try {
-        const { data: refreshed, error: refreshError } = await sb.auth.refreshSession();
-        if (!refreshError && refreshed?.session?.user) {
-          sessionData = refreshed;
-        } else if (refreshError) {
-          console.warn('Não foi possível renovar a sessão automaticamente.', refreshError);
-        }
-      } catch (err) {
-        console.warn('Falha temporária ao renovar sessão.', err);
-      }
-
-      authInitializing = false;
-      await loadAndShowApp(sessionData.session.user);
-      return;
-    }
-
-    // Segunda leitura para evitar falso logout durante a restauração do storage no iOS.
-    await wait(800);
-    ({ data: sessionData, error: sessionError } = await sb.auth.getSession());
+    const { data: sessionData, error: sessionError } = await sb.auth.getSession();
     if (sessionError) console.error(sessionError);
 
     authInitializing = false;
@@ -661,14 +546,13 @@
 
       if (authInitializing) return;
 
-      setTimeout(async()=>{
-        const { data } = await sb.auth.getSession();
-        if (data?.session?.user) {
-          loadAndShowApp(data.session.user);
-        } else {
-          showLogin('');
-        }
-      }, 500);
+      // Remove apenas a sessão local inválida para não ficar repetindo
+      // um refresh token que o servidor já revogou.
+      try {
+        localStorage.removeItem('sb-rkjoojknzstuekvtwyvd-auth-token');
+      } catch (_) {}
+
+      showLogin('Sua sessão anterior expirou. Entre uma vez para criar uma nova sessão neste aparelho.');
       return;
     }
 
@@ -678,9 +562,8 @@
       return;
     }
 
-    if((event==='SIGNED_IN' || event==='TOKEN_REFRESHED') && session?.user){
+    if((event==='SIGNED_IN' || event==='TOKEN_REFRESHED' || event==='INITIAL_SESSION') && session?.user){
       setTimeout(()=>loadAndShowApp(session.user), 0);
     }
-  });
-  initAuth();
+  });  initAuth();
 })();
