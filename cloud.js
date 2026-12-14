@@ -395,13 +395,19 @@
     btn.textContent = 'Enviando link...';
     setAuthMessage('');
 
-    const { error } = await sb.auth.signInWithOtp({
-      email,
-      options: {
-        shouldCreateUser: false,
-        emailRedirectTo: 'https://brunapupo-cloud.github.io/Qualyhouse-control/'
-      }
-    });
+    let error = null;
+    try {
+      const result = await sb.auth.signInWithOtp({
+        email,
+        options: {
+          shouldCreateUser: false,
+          emailRedirectTo: 'https://brunapupo-cloud.github.io/Qualyhouse-control/'
+        }
+      });
+      error = result.error || null;
+    } catch (err) {
+      error = err;
+    }
 
     if (error) {
       console.error(error);
@@ -419,9 +425,12 @@
           btn.textContent = 'Enviar link novamente';
         }, 60000);
       } else {
-        setAuthMessage('Não foi possível enviar o link de acesso. Tente novamente.', true);
+        const status = error.status ?? 'sem status';
+        const code = error.code ?? 'sem código';
+        const detail = (error.message || 'falha de conexão').slice(0, 160);
+        setAuthMessage(`Falha no acesso por e-mail. Status: ${status} | Código: ${code} | ${detail}`, true);
         btn.disabled = false;
-        btn.textContent = 'Entrar sem senha';
+        btn.textContent = 'Entrar sem senha por e-mail';
       }
       return;
     }
@@ -500,6 +509,14 @@
       await loadAndShowApp(sessionData.session.user);
       return;
     }
+
+    try {
+      Object.keys(localStorage).forEach((key) => {
+        if (key.startsWith('sb-rkjoojknzstuekvtwyvd-') && key.includes('auth')) {
+          localStorage.removeItem(key);
+        }
+      });
+    } catch (_) {}
 
     showLogin('');
   }
