@@ -1,5 +1,5 @@
-const CACHE='qualyhouse-alpha-v66';
-const ASSETS=['./','index.html','manifest.webmanifest','cloud.js?v=66','auth-ui.js?v=66','assets/villa-park-terreo.jpeg','assets/villa-park-superior.jpeg','assets/villa-leaf.svg','assets/oca-wordmark.svg','assets/residencial-girassol.svg','assets/locacoes-avulsas.svg','assets/villa-park-approved-v51.jpeg','assets/girassol-approved-v51.jpeg','assets/oca-urbana-approved-v51.jpeg'];
+const CACHE='qualyhouse-alpha-v67';
+const ASSETS=['./','index.html','manifest.webmanifest','cloud.js?v=67','auth-ui.js?v=67','assets/villa-park-terreo.jpeg','assets/villa-park-superior.jpeg','assets/villa-leaf.svg','assets/oca-wordmark.svg','assets/residencial-girassol.svg','assets/locacoes-avulsas.svg','assets/villa-park-approved-v51.jpeg','assets/girassol-approved-v51.jpeg','assets/oca-urbana-approved-v51.jpeg'];
 
 self.addEventListener('install',e=>{
   e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS)));
